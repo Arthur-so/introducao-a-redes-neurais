@@ -4,7 +4,8 @@ import copy
 import torch
 from torch import nn
 
-from config import NUM_EPOCAS
+from config import DIAS_PREVISTOS, NUM_EPOCAS
+from dados import dados_para_previsao
 
 
 class LSTM(nn.Module):
@@ -43,6 +44,13 @@ def prever(modelo, entradas, dias_previstos):
     with torch.no_grad():
         saidas = modelo(entradas, futuro=dias_previstos - 1)
     return saidas[:, -dias_previstos:]
+
+
+def prever_em_celsius(modelo, serie, janela, media, desvio):
+    """Janelas de entrada, 20 dias reais e 20 dias previstos, de volta para °C."""
+    entradas, reais = dados_para_previsao(serie, janela, DIAS_PREVISTOS)
+    previstos = prever(modelo, entradas, DIAS_PREVISTOS)
+    return [tensor.numpy() * desvio + media for tensor in (entradas, reais, previstos)]
 
 
 def custo(modelo, entradas, alvos):

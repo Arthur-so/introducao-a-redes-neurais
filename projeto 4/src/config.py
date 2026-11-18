@@ -5,6 +5,7 @@ PASTA_PROJETO = Path(__file__).resolve().parent.parent
 PASTA_DADOS = PASTA_PROJETO / "data"
 PASTA_FIGURAS = PASTA_PROJETO / "results" / "figures"
 PASTA_TABELAS = PASTA_PROJETO / "results" / "tables"
+CAMINHO_MODELO = PASTA_PROJETO / "results" / "modelo" / "lstm_escolhida.pt"
 
 URL_DADOS = "https://raw.githubusercontent.com/jbrownlee/Datasets/master/daily-min-temperatures.csv"
 

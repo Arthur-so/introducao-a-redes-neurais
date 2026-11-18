@@ -10,3 +10,4 @@ guia-do-codigo.md
 projeto 3/data/
 *.pt
 projeto 4/data/
+!projeto 4/results/modelo/lstm_escolhida.pt

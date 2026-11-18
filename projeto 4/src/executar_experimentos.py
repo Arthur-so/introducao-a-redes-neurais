@@ -1,21 +1,20 @@
-"""Busca dos hiperparâmetros na validação e avaliação do modelo escolhido no teste.
+"""Busca dos hiperparâmetros na validação; salva o modelo escolhido.
 
 Uso:  python executar_experimentos.py            (experimento completo)
       python executar_experimentos.py --rapido   (5 épocas, só para testar o código)
+Depois: python avaliar_modelo.py (métricas no teste e figuras das previsões)
 """
 import argparse
 
-import numpy as np
 import pandas as pd
 import torch
 
 import graficos
-from config import (CONFIG_INICIAL, DIAS_PREVISTOS, ETAPAS_BUSCA, NUM_EPOCAS, NUM_THREADS,
+from config import (CAMINHO_MODELO, CONFIG_INICIAL, ETAPAS_BUSCA, NUM_EPOCAS, NUM_THREADS,
                     PASTA_TABELAS, SEMENTE)
-from dados import (carregar_serie, dados_para_previsao, dados_para_treino, dividir_por_anos,
-                   normalizar)
-from metricas import mae_por_dia, metricas
-from modelo import LSTM, prever, treinar
+from dados import carregar_serie, dados_para_treino, dividir_por_anos, normalizar
+from metricas import metricas
+from modelo import LSTM, prever_em_celsius, treinar
 
 
 def treinar_configuracao(config, series, num_epocas):
@@ -27,13 +26,6 @@ def treinar_configuracao(config, series, num_epocas):
                         dados_para_treino(series["validacao"], config["janela"]),
                         config["taxa"], num_epocas)
     return modelo, historico
-
-
-def prever_em_celsius(modelo, serie, janela, media, desvio):
-    """Janelas de entrada, 20 dias reais e 20 dias previstos, de volta para °C."""
-    entradas, reais = dados_para_previsao(serie, janela, DIAS_PREVISTOS)
-    previstos = prever(modelo, entradas, DIAS_PREVISTOS)
-    return [tensor.numpy() * desvio + media for tensor in (entradas, reais, previstos)]
 
 
 def buscar_hiperparametros(series, media, desvio, num_epocas):
@@ -83,25 +75,12 @@ def main():
     config, modelo, historico, linhas_busca, historicos_por_etapa = buscar_hiperparametros(
         series, media, desvio, num_epocas)
 
-    linhas_metricas = []
-    for parte in ["treino", "validacao", "teste"]:
-        entradas, reais, previstos = prever_em_celsius(modelo, series[parte], config["janela"],
-                                                       media, desvio)
-        linhas_metricas.append({"conjunto": parte, **metricas(reais, previstos)})
-    erro_por_dia = mae_por_dia(reais, previstos)
-
+    CAMINHO_MODELO.parent.mkdir(parents=True, exist_ok=True)
+    torch.save({"config": config, "pesos": modelo.state_dict()}, CAMINHO_MODELO)
     PASTA_TABELAS.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(linhas_busca).to_csv(PASTA_TABELAS / "busca_hiperparametros.csv", index=False)
-    pd.DataFrame(linhas_metricas).to_csv(PASTA_TABELAS / "metricas_modelo_escolhido.csv",
-                                         index=False)
-    pd.DataFrame({"dia": np.arange(1, DIAS_PREVISTOS + 1), "mae_teste": erro_por_dia}).to_csv(
-        PASTA_TABELAS / "mae_por_dia_teste.csv", index=False)
-
     graficos.figura_busca(historicos_por_etapa, "busca_hiperparametros.png")
     graficos.figura_treino_validacao(historico, "treino_validacao.png")
-    exemplos = np.linspace(0, len(reais) - 1, 4).astype(int)
-    graficos.figura_previsoes(entradas, reais, previstos, exemplos, "previsoes_teste.png")
-    graficos.figura_mae_por_dia(erro_por_dia, "mae_por_dia.png")
     print("Configuração escolhida:", config)
 
 

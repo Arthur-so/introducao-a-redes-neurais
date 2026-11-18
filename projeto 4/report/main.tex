@@ -216,6 +216,15 @@ Os erros são parecidos nos três conjuntos, o que confirma que o modelo \textbf
 
 \begin{figure}[H]
 \centering
+\includegraphics[width=\textwidth]{teste_completo.png}
+\caption{Teste inteiro (1989 e 1990): temperatura real (preto) e previsões feitas com 1 dia de antecedência (azul, em cima) e com 20 dias de antecedência (vermelho, embaixo).}
+\label{fig:teste_completo}
+\end{figure}
+
+A Figura~\ref{fig:teste_completo} mostra o período de teste inteiro. Cada dia do teste é previsto em até 20 exemplos diferentes: uma vez com 1 dia de antecedência, outra com 2 dias, e assim por diante até 20 dias. Para não sobrepor 20 curvas, a figura mostra os dois extremos. As previsões só começam em março de 1989 porque os primeiros 60 dias do teste servem apenas de entrada. \textbf{Com 1 dia de antecedência}, a previsão acompanha a série dia a dia, com as subidas e descidas, mas não chega aos valores mais extremos, como as mínimas próximas de 0\,°C em junho de 1989. \textbf{Com 20 dias de antecedência}, a previsão perde as oscilações diárias e segue apenas o ciclo das estações, em torno de 15\,°C no verão e de 8\,°C no inverno.
+
+\begin{figure}[H]
+\centering
 \includegraphics[width=0.55\textwidth]{mae_por_dia.png}
 \caption{MAE no teste para cada dia do horizonte de previsão.}
 \label{fig:mae_dia}
@@ -226,7 +235,7 @@ A Figura~\ref{fig:mae_dia} separa o erro por dia do horizonte. O \textbf{dia seg
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.85\textwidth]{previsoes_teste.png}
-\caption{Quatro exemplos do teste, espalhados ao longo de 1989 e 1990: janela de entrada (cinza), 20 dias reais (preto) e 20 dias previstos (vermelho pontilhado).}
+\caption{Quatro exemplos do teste, espalhados ao longo de 1989 e 1990: 60 dias reais de entrada (cinza), 20 dias reais seguintes (preto) e os 20 dias previstos pela rede (vermelho). Cada ponto é um dia.}
 \label{fig:previsoes}
 \end{figure}
 
