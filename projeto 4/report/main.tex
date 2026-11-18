@@ -1,0 +1,242 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{tabularx}
+\usepackage[section]{placeins}
+\usepackage{float}
+\usepackage{hyperref}
+
+\graphicspath{{../results/figures/}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!70!black,
+    citecolor=blue!70!black,
+    urlcolor=blue!70!black
+}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.2ex plus 0.5ex minus .2ex}{0.6ex}
+\titlespacing*{\subsection}{0pt}{1.0ex plus 0.4ex minus .2ex}{0.4ex}
+
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE \textbf{Projeto 4: Redes Recorrentes}} \\[0.3em]
+    {\large Previsão de Temperaturas com LSTM} \\[0.3em]
+    {\large Disciplina: Introdução às Redes Neurais Artificiais} \\[0.3em]
+    \textbf{Autor:} Arthur Santos de Oliveira (RA: 156297) \\[0.2em]
+    \textbf{Repositório / Código Reprodutível:} \url{https://github.com/Arthur-so/introducao-a-redes-neurais}
+\end{center}
+\vspace{-0.5em}
+\hrule
+\vspace{0.8em}
+
+\section{Configuração Experimental}
+
+\subsection{Tarefa, Dados e Partição}
+
+A tarefa é de \textbf{previsão}: a partir dos últimos dias de uma série temporal, prever os valores dos \textbf{20 dias seguintes} ($t+1, t+2, \dots, t+20$). A série usada é a temperatura mínima diária de Melbourne (Austrália) entre 1981 e 1990, com 3.650 dias e valores entre 0 e 26,3\,°C.
+
+Como os dados são sequenciais, a série \textbf{não foi embaralhada}: ela foi cortada em três blocos de anos consecutivos. Assim, o modelo é treinado com o passado e avaliado em anos posteriores, que nunca viu, como aconteceria numa previsão real:
+\begin{itemize}
+    \item \textbf{Treino:} 1981 a 1986 (2.190 dias);
+    \item \textbf{Validação:} 1987 e 1988 (730 dias), usada para escolher os hiperparâmetros;
+    \item \textbf{Teste:} 1989 e 1990 (730 dias), usado só na avaliação final.
+\end{itemize}
+As temperaturas foram \textbf{padronizadas} (média zero e desvio unitário) com a média e o desvio padrão \textbf{apenas do treino}. Todas as métricas deste relatório estão de volta em °C.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{serie_temperaturas.png}
+\caption{Série de temperaturas mínimas diárias, dividida em treino, validação e teste.}
+\label{fig:serie}
+\end{figure}
+
+A Figura~\ref{fig:serie} mostra o padrão principal da série: um ciclo anual, com mínimas em torno de 15\,°C no verão e de 7\,°C no inverno, somado a uma grande variação de um dia para o outro.
+
+\subsection{Modelo: LSTM}
+
+Foi usada uma rede \textbf{LSTM}. Cada célula recebe o valor da série no instante $t$, $x^t$, e o seu sinal externo do instante anterior, $a^{t-1}$, e mantém um sinal interno $c^t$ (estado da célula), controlado por três portas: atualização ($\Gamma_u$), esquecimento ($\Gamma_f$) e saída ($\Gamma_o$):
+\[
+\begin{aligned}
+\tilde{c}^t &= \tanh(w_c[a^{t-1}, x^t] + b_c), &\quad \Gamma_u &= \sigma(w_u[a^{t-1}, x^t] + b_u), &\quad \Gamma_f &= \sigma(w_f[a^{t-1}, x^t] + b_f),\\
+\Gamma_o &= \sigma(w_o[a^{t-1}, x^t] + b_o), & c^t &= \Gamma_u * \tilde{c}^t + \Gamma_f * c^{t-1}, & a^t &= \Gamma_o * \tanh(c^t),
+\end{aligned}
+\]
+em que $\sigma$ é a sigmoide e $*$ é o produto elemento a elemento. Com duas camadas, o $a^t$ da primeira camada é a entrada da segunda, e uma camada linear transforma o $a^t$ da última camada no valor previsto para o instante seguinte.
+
+A rede lê a série \textbf{um dia por vez}. A cada dia lido, ela atualiza a sua memória ($a^t$ e $c^t$) e dá um palpite para a temperatura do dia seguinte.
+
+\subsection{Montagem dos Exemplos de Treino, Validação e Teste}
+
+Os exemplos são trechos de dias consecutivos recortados de dentro de cada bloco de anos. Para explicar, usa-se a janela escolhida, de 60 dias.
+
+\textbf{Treino: aprender a prever o dia seguinte.} Cada exemplo de treino tem 61 dias consecutivos. A rede lê o dia 1 e tenta prever o dia 2; lê o dia 2, lembrando do dia 1, e tenta prever o dia 3; e assim por diante, até ler o dia 60 e tentar prever o dia 61. Cada exemplo gera, portanto, 60 previsões de ``dia seguinte'', comparadas com as temperaturas reais. O primeiro exemplo vai de 01/01/1981 a 02/03/1981; o segundo começa um dia depois (02/01/1981 a 03/03/1981), e assim sucessivamente, deslizando um dia por vez até o fim de 1986, o que dá 2.130 exemplos. O custo é o erro quadrático médio (MSE) de todas essas previsões, e o otimizador é o Adam (com a variante \textit{AMSGrad}), usando todos os exemplos em cada atualização dos pesos, por 300 épocas.
+
+\textbf{Como uma previsão de 20 dias é avaliada.} Na validação e no teste, cada exemplo tem 80 dias consecutivos: os 60 primeiros são a \textbf{entrada} e os 20 últimos são o \textbf{alvo}, isto é, as temperaturas reais que a rede deve prever. A rede lê os 60 dias de entrada e prevê o 1º dia do alvo. Como os dias seguintes ainda seriam desconhecidos numa previsão real, essa previsão é usada como entrada para prever o 2º dia, que é usada para prever o 3º, e assim por diante até o 20º: a rede é \textbf{realimentada com as suas próprias saídas}. Os 20 valores previstos são então comparados com os 20 valores reais.
+
+Cada exemplo é uma previsão \textbf{independente}: a rede começa com a memória zerada e recebe 60 dias \textbf{reais} como entrada. As próprias previsões só são usadas dentro dos 20 dias daquele exemplo; no exemplo seguinte, elas são descartadas e a entrada volta a ser formada por dados reais. Por isso, o erro de uma previsão nunca passa para a outra. Os exemplos deslizam um dia por vez, como no treino, e \textbf{nenhum exemplo mistura dias de dois blocos}, de modo que a rede nunca é treinada com dias da validação ou do teste.
+
+\textbf{Validação: escolher o modelo.} Com os anos de 1987 e 1988 cabem 651 exemplos de previsão (Tabela~\ref{tab:exemplos}). A validação é usada de duas formas: (i) ao fim de cada época de treino, calcula-se o custo nos exemplos de 61 dias da validação (montados como os de treino), e o modelo fica com os pesos da época de menor custo; (ii) depois do treino, o erro da previsão de 20 dias nos 651 exemplos decide qual configuração de hiperparâmetros é a melhor (Seção~\ref{sec:ajuste}).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Exemplos de previsão na validação, com janela de 60 dias.}
+\label{tab:exemplos}
+\begin{tabular}{ccc}
+\toprule
+\textbf{Exemplo} & \textbf{Entrada (60 dias)} & \textbf{Alvo (20 dias a prever)} \\
+\midrule
+1 & 01/01/1987 a 01/03/1987 & 02/03/1987 a 21/03/1987 \\
+2 & 02/01/1987 a 02/03/1987 & 03/03/1987 a 22/03/1987 \\
+$\vdots$ & $\vdots$ & $\vdots$ \\
+651 & 12/10/1988 a 10/12/1988 & 11/12/1988 a 30/12/1988 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Teste: medir o desempenho final.} É a última etapa. Depois que todos os hiperparâmetros foram escolhidos, o modelo final é avaliado \textbf{uma única vez} nos 651 exemplos de previsão de 1989 e 1990, montados da mesma forma que os da validação. As métricas (MAE, MSE, RMSE e $R^2$) são calculadas sobre todos os pares de valor previsto e real ($651 \times 20 = 13.020$ previsões).
+
+\subsection{Ajuste dos Hiperparâmetros}\label{sec:ajuste}
+
+A busca partiu de uma rede de 2 camadas com 51 neurônios, taxa de aprendizado $10^{-3}$ e janela de 60 dias, e foi feita em \textbf{quatro etapas}: (1) taxa de aprendizado; (2) número de camadas; (3) neurônios por camada; (4) tamanho da janela. Em cada etapa, apenas um hiperparâmetro varia, e os outros ficam com os melhores valores das etapas anteriores. O critério de escolha foi o \textbf{menor MSE da previsão de 20 dias na validação}, que é a tarefa do projeto; o teste não foi usado em nenhuma escolha. Foi usada uma única semente (0) para todos os treinos. A Tabela~\ref{tab:hiper} resume os valores testados e os escolhidos.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Valores explorados e configuração escolhida.}
+\label{tab:hiper}
+\begin{tabularx}{\textwidth}{lXl}
+\toprule
+\textbf{Hiperparâmetro} & \textbf{Valores explorados} & \textbf{Escolhido} \\
+\midrule
+Taxa de aprendizado & $10^{-2}$; $10^{-3}$; $10^{-4}$ & $10^{-3}$ \\
+Camadas LSTM & 1 e 2 & 2 \\
+Neurônios por camada & 25, 51 e 100 & 100 \\
+Janela de entrada & 30, 60 e 90 dias & 60 dias \\
+Otimizador & Adam (\textit{AMSGrad}), todos os exemplos por atualização & --- \\
+Número de épocas & 300 (fixo) & --- \\
+Função de custo & MSE da previsão do dia seguinte & --- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+O modelo escolhido possui \textbf{122.101 parâmetros}.
+
+\section{Processo de Ajuste}
+
+A Tabela~\ref{tab:busca} mostra o erro na validação de cada configuração treinada, e a Figura~\ref{fig:busca} mostra o custo na validação ao longo das épocas em cada etapa.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Erro da previsão de 20 dias na validação, em °C. ``Melhor época'' é a época de menor custo na validação, cujos pesos foram mantidos. Em negrito, o valor escolhido em cada etapa.}
+\label{tab:busca}
+\begin{tabular}{llccc}
+\toprule
+\textbf{Etapa} & \textbf{Valor testado} & \textbf{Melhor época} & \textbf{MAE} & \textbf{MSE} \\
+\midrule
+Taxa de aprendizado & $10^{-2}$ & 97 & 2,315 & 9,017 \\
+ & $\mathbf{10^{-3}}$ & 300 & \textbf{2,270} & \textbf{8,769} \\
+ & $10^{-4}$ & 300 & 2,312 & 9,023 \\
+\midrule
+Camadas & 1 & 300 & 2,268 & 8,782 \\
+ & \textbf{2} & 300 & \textbf{2,270} & \textbf{8,769} \\
+\midrule
+Neurônios por camada & 25 & 300 & 2,273 & 8,780 \\
+ & 51 & 300 & 2,270 & 8,769 \\
+ & \textbf{100} & 257 & \textbf{2,269} & \textbf{8,759} \\
+\midrule
+Janela (dias) & 30 & 295 & 2,303 & 8,869 \\
+ & \textbf{60} & 257 & \textbf{2,269} & \textbf{8,759} \\
+ & 90 & 292 & 2,266 & 8,808 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{busca_hiperparametros.png}
+\caption{Custo na validação (MSE da previsão do dia seguinte, na escala padronizada) ao longo das épocas, em cada etapa da busca.}
+\label{fig:busca}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Taxa de aprendizado:} foi o hiperparâmetro com maior efeito. Com $10^{-2}$, o custo cai rápido, atinge o mínimo na época 97 e depois volta a subir e a oscilar, porque os passos grandes tiram os pesos do ponto de mínimo. Com $10^{-4}$, o aprendizado é lento demais: depois de 300 épocas o custo ainda está em 0,47, bem acima do custo de cerca de 0,34 obtido com $10^{-3}$. A taxa $10^{-3}$ converge em cerca de 200 épocas e fica estável.
+    \item \textbf{Camadas e neurônios:} as diferenças foram muito pequenas (MSE entre 8,759 e 8,782, menos de 0,3\%). Na prática, as topologias \textbf{empataram}; redes maiores apenas convergem em menos épocas (Figura~\ref{fig:busca}, terceiro painel). Seguindo o critério definido, foram escolhidas 2 camadas com 100 neurônios, mas uma rede de 1 camada teria desempenho praticamente igual.
+    \item \textbf{Janela:} 30 dias foi um pouco pior (MSE 8,869), e 60 e 90 dias ficaram próximos, com vantagem para 60. Ver mais de dois meses de história não ajudou a prever os 20 dias seguintes.
+\end{itemize}
+
+\section{Curva de Aprendizagem do Modelo Escolhido}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{treino_validacao.png}
+\caption{Custo de treino e de validação (MSE da previsão do dia seguinte, escala padronizada) do modelo escolhido.}
+\label{fig:curva}
+\end{figure}
+
+Na Figura~\ref{fig:curva}, o custo cai rapidamente nas primeiras 15 épocas, passa por algumas oscilações até a época 40 e volta a cair até a época 120, a partir da qual as duas curvas ficam quase estáveis. O menor custo na validação ocorreu na época 257. \textbf{Não há sinal de sobreajuste}: o custo de validação não volta a subir, e as duas curvas ficam próximas até o fim. O custo de validação fica um pouco abaixo do de treino; isso provavelmente acontece porque os anos de validação variam menos (desvio padrão de 3,7\,°C, contra 4,2\,°C no treino), sendo mais fáceis de prever.
+
+\section{Desempenho no Conjunto de Teste}
+
+A Tabela~\ref{tab:metricas} mostra as métricas da previsão de 20 dias nos três conjuntos.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Métricas da previsão de 20 dias do modelo escolhido (em °C; MSE em °C$^2$).}
+\label{tab:metricas}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Conjunto} & \textbf{MAE} & \textbf{MSE} & \textbf{RMSE} & \textbf{$R^2$} \\
+\midrule
+Treino & 2,351 & 9,026 & 3,004 & 0,445 \\
+Validação & 2,269 & 8,759 & 2,960 & 0,382 \\
+Teste & 2,167 & 7,921 & 2,814 & 0,484 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Os erros são parecidos nos três conjuntos, o que confirma que o modelo \textbf{generaliza} para anos que não viu. No teste, a previsão dos 20 dias erra em média \textbf{2,2\,°C}, e o $R^2$ de 0,48 indica que o modelo explica cerca de metade da variação das temperaturas. O $R^2$ da validação é menor porque esses anos têm menor dispersão: com um MSE parecido, sobra menos variação para explicar.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{mae_por_dia.png}
+\caption{MAE no teste para cada dia do horizonte de previsão.}
+\label{fig:mae_dia}
+\end{figure}
+
+A Figura~\ref{fig:mae_dia} separa o erro por dia do horizonte. O \textbf{dia seguinte} ($t+1$) é o mais bem previsto, com MAE de 1,74\,°C. No segundo dia, o erro já sobe para 2,01\,°C e, depois, cresce devagar até 2,34\,°C no vigésimo dia. Esse crescimento é esperado: a partir de $t+2$, a rede recebe como entrada as próprias previsões, e o erro de um dia é levado para os seguintes.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{previsoes_teste.png}
+\caption{Quatro exemplos do teste, espalhados ao longo de 1989 e 1990: janela de entrada (cinza), 20 dias reais (preto) e 20 dias previstos (vermelho pontilhado).}
+\label{fig:previsoes}
+\end{figure}
+
+A Figura~\ref{fig:previsoes} mostra como são as previsões. Em todos os exemplos, a rede acerta o \textbf{nível} da temperatura de acordo com a época do ano: em torno de 15--17\,°C no verão (primeiro exemplo) e de 8\,°C no inverno (segundo exemplo). O primeiro dia previsto fica entre o último valor observado e esse nível, e nos dois ou três dias seguintes a previsão se aproxima do nível; depois disso, \textbf{a curva prevista fica quase plana}. A rede não reproduz as oscilações de um dia para o outro, que na série são de 2,1\,°C em média. Como a única informação de entrada é a própria temperatura, essas oscilações não são previsíveis com 20 dias de antecedência, e prever um valor próximo do nível médio é a forma de errar menos em média.
+
+\section{Discussão e Conclusões}
+
+\begin{itemize}
+    \item \textbf{O modelo aprende a tendência, não as oscilações diárias.} A LSTM prevê bem o nível de temperatura esperado para a época do ano e a transição do último dia observado até esse nível, mas não as variações rápidas. Por isso, o erro do primeiro dia (1,74\,°C) é bem menor que o dos demais (2,0 a 2,3\,°C).
+    \item \textbf{A taxa de aprendizado foi o hiperparâmetro mais importante.} Ela decidiu se o treino era instável ($10^{-2}$), lento demais ($10^{-4}$) ou adequado ($10^{-3}$). A topologia praticamente não alterou o resultado: uma rede de 1 camada com 51 neurônios teve o mesmo erro que a de 2 camadas com 100 neurônios, com muito menos parâmetros.
+\end{itemize}
+
+\end{document}
