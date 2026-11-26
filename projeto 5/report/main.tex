@@ -1,0 +1,336 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{tabularx}
+\usepackage[section]{placeins}
+\usepackage{float}
+\usepackage{hyperref}
+
+\graphicspath{{../results/figures/}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!70!black,
+    citecolor=blue!70!black,
+    urlcolor=blue!70!black
+}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.2ex plus 0.5ex minus .2ex}{0.6ex}
+\titlespacing*{\subsection}{0pt}{1.0ex plus 0.4ex minus .2ex}{0.4ex}
+
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE \textbf{Projeto 5: Redes Convolucionais}} \\[0.3em]
+    {\large Classificação de Imagens do CIFAR-10 com CNN} \\[0.3em]
+    {\large Disciplina: Introdução às Redes Neurais Artificiais} \\[0.3em]
+    \textbf{Autor:} Arthur Santos de Oliveira (RA: 156297) \\[0.2em]
+    \textbf{Repositório / Código Reprodutível:} \url{https://github.com/Arthur-so/introducao-a-redes-neurais}
+\end{center}
+\vspace{-0.5em}
+\hrule
+\vspace{0.8em}
+
+\section{Configuração Experimental}
+
+\subsection{Tarefa, Dados e Partição}
+
+A tarefa é de \textbf{classificação de imagens}: dada uma imagem, indicar a qual de 10 classes ela pertence. Foi usado o \textbf{CIFAR-10}, com 60.000 imagens \textbf{coloridas} de $32 \times 32$ pixels, 6.000 por classe: avião, automóvel, pássaro, gato, cervo, cachorro, sapo, cavalo, navio e caminhão (Figura~\ref{fig:exemplos}). Cada imagem tem 3 canais de cor (vermelho, verde e azul), ou seja, $3 \times 32 \times 32 = 3.072$ valores.
+
+O CIFAR-10 foi escolhido no lugar do MNIST porque, no MNIST, mesmo redes pequenas passam de 98\% de acurácia, e as diferenças entre topologias ficariam pequenas demais para serem comparadas. O CIFAR-10 é formado por fotos reais: o objeto aparece em posições, tamanhos e ângulos diferentes, sobre fundos variados, e há classes parecidas entre si (gato e cachorro, automóvel e caminhão).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{exemplos_cifar10.png}
+\caption{Cinco imagens de treino de cada classe do CIFAR-10.}
+\label{fig:exemplos}
+\end{figure}
+
+A Figura~\ref{fig:exemplos} mostra a dificuldade da tarefa: há aviões vistos de lado, de baixo e em pintura; gatos que aparecem só pela metade ou em preto e branco; e pássaros que, em alguns casos, são apenas uma cabeça de avestruz. Além disso, com $32 \times 32$ pixels, muitos detalhes se perdem.
+
+O conjunto já vem dividido em 50.000 imagens de treino e 10.000 de teste. Das 50.000 de treino, \textbf{5.000 foram sorteadas para validação} (semente 0), o que resulta em:
+\begin{itemize}
+    \item \textbf{Treino:} 45.000 imagens, usadas para ajustar os pesos;
+    \item \textbf{Validação:} 5.000 imagens, usadas para escolher a época, a topologia e os parâmetros;
+    \item \textbf{Teste:} 10.000 imagens, usadas só na avaliação final dos dois melhores modelos e da MLP.
+\end{itemize}
+Os pixels, originalmente entre 0 e 255, foram divididos por 255, ficando entre 0 e 1.
+
+\subsection{Modelo: Rede Convolucional}
+
+As redes são formadas por \textbf{blocos convolucionais} seguidos de \textbf{camadas densas}. Cada bloco aplica, nesta ordem:
+\begin{enumerate}
+    \item \textbf{Convolução} com $F$ filtros de tamanho $k \times k$ (deslocamento de 1 pixel). Como a entrada tem $C$ canais (3 na primeira camada; nas seguintes, o número de filtros da camada anterior), cada filtro tem $k \times k \times C$ pesos e um viés. O número de parâmetros da camada é, portanto, $F\,(k^2 C + 1)$, e não depende do tamanho da imagem. Cada filtro percorre a imagem inteira com os \textbf{mesmos pesos} e gera um mapa de características. Foi usado \textit{padding} de $\lfloor k/2 \rfloor$ pixels com zeros nas bordas, para que o mapa tenha o mesmo tamanho da entrada;
+    \item \textbf{ReLU}, $\max(0, x)$, aplicada a cada valor do mapa;
+    \item \textbf{Max-pooling} $2 \times 2$, que fica com o maior valor de cada região $2 \times 2$ e reduz a largura e a altura dos mapas pela metade.
+\end{enumerate}
+Depois do último bloco, os mapas são \textbf{achatados} em um vetor, que passa pelas camadas densas ocultas (com ReLU) e pela camada de saída, com 10 neurônios, um por classe. Uma camada densa com $n_e$ entradas e $n_s$ saídas tem $(n_e + 1)\,n_s$ parâmetros. A saída é convertida em probabilidades pela \textit{softmax}, e a classe prevista é a de maior probabilidade.
+
+\subsection{Treinamento}
+
+Todas as redes foram treinadas da mesma forma (Tabela~\ref{tab:treino}). Ao fim de cada época, mediu-se a \textbf{acurácia na validação} (fração das imagens classificadas corretamente), e o modelo ficou com os pesos da época de maior acurácia na validação. A mesma semente (0) foi usada para inicializar todas as redes.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Configuração de treinamento, igual para todas as redes.}
+\label{tab:treino}
+\begin{tabular}{ll}
+\toprule
+\textbf{Item} & \textbf{Valor} \\
+\midrule
+Função de custo & Entropia cruzada \\
+Otimizador & Adam, taxa de aprendizado $10^{-3}$ \\
+Tamanho do lote & 128 imagens \\
+Número de épocas & 30 \\
+Pesos mantidos & Época de maior acurácia na validação \\
+Semente & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Topologias Avaliadas}
+
+As topologias foram construídas partindo de uma \textbf{rede mínima} e \textbf{acrescentando uma coisa de cada vez}, para que a diferença entre duas topologias seguidas possa ser atribuída a uma única mudança. Todas usam convoluções $3 \times 3$ com \textit{padding} e max-pooling, e o número de filtros dobra a cada bloco, enquanto o pooling reduz a imagem pela metade. A Tabela~\ref{tab:topologias} descreve as sete topologias.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Topologias avaliadas. ``Convoluções'' lista o número de filtros de cada bloco; ``Vetor achatado'' é o tamanho do vetor na saída do último bloco.}
+\label{tab:topologias}
+\begin{tabular}{llllrr}
+\toprule
+\textbf{Topologia} & \textbf{Convoluções} & \textbf{Densas ocultas} & \textbf{O que muda} & \textbf{Vetor achatado} & \textbf{Parâmetros} \\
+\midrule
+T1 & [16] & --- & rede mínima & $16 \cdot 16 \cdot 16 = 4.096$ & 41.418 \\
+T2 & [32] & --- & mais filtros & $32 \cdot 16 \cdot 16 = 8.192$ & 82.826 \\
+T3 & [32, 64] & --- & + 1 bloco convolucional & $64 \cdot 8 \cdot 8 = 4.096$ & 60.362 \\
+T4 & [32, 64, 128] & --- & + 1 bloco convolucional & $128 \cdot 4 \cdot 4 = 2.048$ & 113.738 \\
+T5 & [32, 64, 128] & [128] & + 1 camada densa & 2.048 & 356.810 \\
+T6 & [32, 64, 128] & [128, 64] & + 1 camada densa & 2.048 & 364.426 \\
+T7 & [64, 128, 256] & [128, 64] & mais filtros & $256 \cdot 4 \cdot 4 = 4.096$ & 904.138 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A rede mínima (T1) tem uma única convolução, com 16 filtros, ligada diretamente à camada de saída. Na T1, por exemplo, a convolução tem $16\,(3^2 \cdot 3 + 1) = 448$ parâmetros, e a camada de saída, $(4.096 + 1) \cdot 10 = 40.970$: \textbf{quase todos os parâmetros estão na camada densa}, e não nos filtros. Por isso, a T3 tem menos parâmetros que a T2, mesmo com uma convolução a mais: o segundo pooling reduz o vetor achatado de 8.192 para 4.096 valores.
+
+\subsection{Variação dos Parâmetros da Convolução}
+
+Depois de escolhida a melhor topologia, três parâmetros da convolução foram alterados, \textbf{um de cada vez}, mantendo todo o resto igual:
+\begin{itemize}
+    \item \textbf{Kernel $5 \times 5$} no lugar de $3 \times 3$: cada filtro enxerga uma região maior da imagem, mas tem mais pesos;
+    \item \textbf{Average pooling} no lugar de max-pooling: cada região $2 \times 2$ é resumida pela média, e não pelo maior valor;
+    \item \textbf{Sem padding}: sem o preenchimento das bordas, cada convolução $3 \times 3$ perde 2 pixels de largura e altura. Com três blocos, a imagem passa por $32 \to 30 \to 15 \to 13 \to 6 \to 4 \to 2$, e o vetor achatado fica menor.
+\end{itemize}
+
+\subsection{Rede MLP para Comparação}
+
+Para comparar com as CNNs, foi treinada uma \textbf{MLP} com duas camadas ocultas, de 512 e 256 neurônios, com ReLU. A imagem é achatada em um vetor de 3.072 valores, que é a entrada da rede. O treinamento é o mesmo da Tabela~\ref{tab:treino}. A MLP tem \textbf{1.707.274 parâmetros}, dos quais $(3.072 + 1) \cdot 512 = 1.573.376$ estão só na primeira camada oculta.
+
+\section{Comparação das Topologias}
+
+A Tabela~\ref{tab:resultados_topologias} mostra a acurácia na validação de cada topologia, e a Figura~\ref{fig:val_topologias}, a acurácia na validação ao longo das épocas.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Resultados das topologias na validação. ``Melhor época'' é a época de maior acurácia na validação, cujos pesos foram mantidos. Em negrito, a melhor topologia.}
+\label{tab:resultados_topologias}
+\begin{tabular}{llrcc}
+\toprule
+\textbf{Topologia} & \textbf{O que muda} & \textbf{Parâmetros} & \textbf{Melhor época} & \textbf{Acurácia na validação} \\
+\midrule
+T1 & rede mínima & 41.418 & 26 & 63,12\% \\
+T2 & mais filtros & 82.826 & 25 & 64,78\% \\
+T3 & + 1 bloco convolucional & 60.362 & 16 & 70,70\% \\
+T4 & + 1 bloco convolucional & 113.738 & 15 & 73,64\% \\
+T5 & + 1 camada densa & 356.810 & 15 & 74,28\% \\
+T6 & + 1 camada densa & 364.426 & 16 & 73,50\% \\
+\textbf{T7} & \textbf{mais filtros} & \textbf{904.138} & \textbf{9} & \textbf{74,96\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{validacao_topologias.png}
+\caption{Acurácia na validação ao longo das épocas, para cada topologia.}
+\label{fig:val_topologias}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Mais filtros na rede mínima (T1 $\to$ T2):} ganho pequeno, de 1,7 ponto percentual, com o dobro de parâmetros. Com um único bloco, cada filtro enxerga só uma região de $3 \times 3$ pixels, o que permite detectar apenas padrões simples, como bordas e manchas de cor.
+    \item \textbf{Mais blocos convolucionais (T2 $\to$ T3 $\to$ T4):} foi a mudança de maior efeito. O segundo bloco aumentou a acurácia em 5,9 pontos, e o terceiro em mais 2,9, chegando a 73,6\%. A T3 é melhor que a T2 tendo \textbf{menos} parâmetros. Com os blocos empilhados, cada filtro de um bloco combina os mapas do bloco anterior, que já foram reduzidos pelo pooling, e passa a responder a uma região maior da imagem original e a padrões mais complexos.
+    \item \textbf{Camadas densas ocultas (T4 $\to$ T5 $\to$ T6):} a primeira camada densa melhorou a acurácia em apenas 0,6 ponto, triplicando o número de parâmetros (de 114 mil para 357 mil). A segunda camada densa não ajudou: a T6 ficou 0,8 ponto abaixo da T5.
+    \item \textbf{Mais filtros em todos os blocos (T6 $\to$ T7):} a T7 foi a melhor topologia, com 74,96\%, 0,7 ponto acima da T5. Porém, ela tem 2,5 vezes mais parâmetros que a T5 e levou cerca de 3 vezes mais tempo para treinar.
+\end{itemize}
+
+Na Figura~\ref{fig:val_topologias}, as redes de um bloco (T1 e T2) ainda melhoram devagar até as épocas 25 e 26, enquanto as redes de três blocos (T4 a T7) chegam ao máximo entre as épocas 9 e 16 e, a partir daí, ficam estáveis ou caem levemente. Nenhuma topologia teve a melhor época na época 30, o que indica que as 30 épocas foram suficientes.
+
+\section{Variação dos Parâmetros da Convolução}
+
+A melhor topologia, \textbf{T7}, foi usada como base para as três variações. A Tabela~\ref{tab:variacoes} e a Figura~\ref{fig:val_variacoes} mostram os resultados.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Variações de um parâmetro de cada vez sobre a T7 (kernel $3 \times 3$, max-pooling e \textit{padding}), na validação.}
+\label{tab:variacoes}
+\begin{tabular}{lrcc}
+\toprule
+\textbf{Modelo} & \textbf{Parâmetros} & \textbf{Melhor época} & \textbf{Acurácia na validação} \\
+\midrule
+\textbf{T7 original} & \textbf{904.138} & \textbf{9} & \textbf{74,96\%} \\
+T7 com kernel $5 \times 5$ & 1.562.570 & 27 & 73,40\% \\
+T7 com average pooling & 904.138 & 16 & 73,96\% \\
+T7 sem padding & 510.922 & 15 & 73,28\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{validacao_variacoes.png}
+\caption{Acurácia na validação ao longo das épocas da T7 e das suas três variações.}
+\label{fig:val_variacoes}
+\end{figure}
+
+Nenhuma variação superou a T7 original, mas as diferenças foram pequenas, entre 1,0 e 1,7 ponto:
+\begin{itemize}
+    \item \textbf{Kernel $5 \times 5$:} aumentou os parâmetros das convoluções de 371 mil para 1,03 milhão, porque cada filtro passa de $3^2 = 9$ para $5^2 = 25$ pesos por canal, e o treino ficou cerca de 2,5 vezes mais lento. Na Figura~\ref{fig:val_variacoes}, a curva sobe mais rápido nas primeiras épocas, mas fica estável em torno de 72--73\% a partir da época 7, abaixo da T7. A melhor época foi a 27, mas por uma diferença pequena em relação às épocas próximas.
+    \item \textbf{Average pooling:} não altera o número de parâmetros, já que o pooling não tem pesos. A rede aprende mais devagar nas primeiras 8 épocas e depois alcança um nível parecido, 1,0 ponto abaixo do max-pooling. Com o max-pooling, a presença forte de um padrão em qualquer ponto da região $2 \times 2$ é mantida; com a média, ela é diluída pelos valores vizinhos.
+    \item \textbf{Sem padding:} reduziu o vetor achatado de 4.096 para $256 \cdot 2 \cdot 2 = 1.024$ valores e, com isso, os parâmetros de 904 mil para 511 mil. A acurácia foi a menor das variações (73,3\%), e foi a única curva que terminou abaixo de 71\% na época 30. Sem o preenchimento, os pixels das bordas participam de menos convoluções, e, ao final, restam mapas de apenas $2 \times 2$.
+\end{itemize}
+
+Como cada configuração foi treinada uma única vez, com uma única semente, diferenças de cerca de 1 ponto podem ser causadas pela inicialização dos pesos e pela ordem dos lotes, e não pela mudança em si. Em todo caso, nenhum dos três parâmetros mudou o resultado de forma importante, ao contrário do número de blocos convolucionais.
+
+\section{Os Dois Melhores Modelos}
+
+Considerando as topologias e as variações, os dois modelos de maior acurácia na validação foram a \textbf{T7} (74,96\%) e a \textbf{T5} (74,28\%).
+
+\subsection{Curvas de Aprendizagem}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{treino_validacao.png}
+\caption{Acurácia no treino e na validação da T7, da T5 e da MLP. A linha tracejada marca a época escolhida (maior acurácia na validação).}
+\label{fig:treino_validacao}
+\end{figure}
+
+A Figura~\ref{fig:treino_validacao} mostra que as duas CNNs entram em \textbf{sobreajuste}: a acurácia no treino continua subindo até 98\% (T7) e 97\% (T5), enquanto a da validação para de melhorar em torno de 74--75\%. Na T7, a validação atinge o máximo já na época 9, quando a acurácia no treino é de 86\%; na T5, que tem menos parâmetros, isso acontece na época 15, com 88,5\% no treino. Guardar os pesos da melhor época evita usar os pesos das últimas épocas, em que a rede já está decorando o treino.
+
+\subsection{Desempenho no Teste e Matrizes de Confusão}
+
+No teste, a T7 acertou \textbf{75,90\%} das imagens, e a T5, \textbf{73,81\%}. As duas ficaram próximas da acurácia que tiveram na validação, o que mostra que a escolha pela validação foi adequada.
+
+A \textbf{matriz de confusão} (Figura~\ref{fig:matrizes}) mostra, na linha $i$ e coluna $j$, quantas imagens de teste da classe real $i$ foram classificadas como a classe $j$. Como cada classe tem 1.000 imagens no teste, a diagonal é o número de acertos de cada classe, e os valores fora da diagonal são os erros.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{matrizes_confusao.png}
+\caption{Matrizes de confusão da T7 e da T5 no teste (linha: classe real; coluna: classe prevista).}
+\label{fig:matrizes}
+\end{figure}
+
+As duas matrizes têm o mesmo padrão:
+\begin{itemize}
+    \item \textbf{Classes mais fáceis:} automóvel, sapo, navio e caminhão, com 82\% a 85\% de acertos nos dois modelos. São objetos com formas e cores características.
+    \item \textbf{Classes mais difíceis:} gato (57\% na T7 e 63\% na T5), pássaro (64\% e 63\%) e cachorro (67\% e 59\%).
+    \item \textbf{Confusão entre gato e cachorro:} é o maior erro das duas redes. Na T7, 150 gatos foram classificados como cachorro e 136 cachorros como gato; na T5, 108 e 228.
+    \item \textbf{Confusões entre classes parecidas:} automóvel e caminhão (79 automóveis previstos como caminhão na T7 e 83 na T5), avião e navio (cerca de 50 em cada sentido, nos dois modelos), já que ambos costumam aparecer sobre fundo azul (céu ou mar). Pássaro é confundido principalmente com outros animais (cervo, sapo, gato) e com avião.
+    \item Com exceção de avião e pássaro, veículos e animais raramente são confundidos entre si: automóveis, navios e caminhões são classificados como algum animal em poucos casos, em geral menos de 25 por classe.
+\end{itemize}
+
+\subsection{Diferença entre os Dois Modelos}
+
+A Tabela~\ref{tab:divergencias} compara os acertos dos dois modelos em cada uma das 10.000 imagens de teste, e a Figura~\ref{fig:por_classe}, a acurácia em cada classe.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Acertos e erros da T7 e da T5 nas 10.000 imagens de teste.}
+\label{tab:divergencias}
+\begin{tabular}{lr}
+\toprule
+\textbf{Situação} & \textbf{Imagens} \\
+\midrule
+As duas acertam & 6.622 \\
+Só a T7 acerta & 968 \\
+Só a T5 acerta & 759 \\
+As duas erram & 1.651 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{acuracia_por_classe.png}
+\caption{Acurácia no teste de cada classe, para a T7 e a T5.}
+\label{fig:por_classe}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Acurácia e parâmetros:} a T7 acerta 2,1 pontos a mais que a T5 no teste (75,90\% contra 73,81\%), mas tem 2,5 vezes mais parâmetros (904 mil contra 357 mil) e foi cerca de 3 vezes mais lenta para treinar. As duas diferem em duas coisas: a T7 tem o dobro de filtros em cada bloco e uma segunda camada densa de 64 neurônios.
+    \item \textbf{As duas redes erram quase nas mesmas imagens:} em 82,7\% das imagens de teste, as duas acertam ou as duas erram juntas. As 1.651 imagens que ambas erram, 16,5\% do teste, são as mais difíceis do conjunto. A vantagem da T7 vem de 968 imagens que só ela acerta, contra 759 que só a T5 acerta, um saldo de 209 imagens (os 2,1 pontos de diferença).
+    \item \textbf{Diferença por classe:} a T7 é melhor principalmente em \textbf{cervo} (75,6\% contra 63,4\%) e \textbf{cachorro} (66,8\% contra 59,4\%), e a T5 é melhor em \textbf{gato} (63,3\% contra 56,8\%). Nas demais classes, a diferença é de até 3 pontos.
+    \item \textbf{A T5 classifica mais imagens como gato:} ela prevê ``gato'' para 1.214 imagens de teste, embora existam só 1.000 gatos; a T7 prevê ``gato'' 939 vezes. Esse viés explica as diferenças por classe: a T5 acerta mais gatos, mas classifica como gato 228 cachorros (contra 136 da T7) e 87 cervos (contra 40). A T7, por sua vez, prevê ``cervo'' 1.120 vezes, e parte dos seus erros com pássaros (92) e gatos (68) vai para essa classe.
+\end{itemize}
+
+\section{Comparação entre CNN e MLP}
+
+A Tabela~\ref{tab:cnn_mlp} compara as duas melhores CNNs com a MLP, e a Figura~\ref{fig:parametros} mostra o número de parâmetros e a acurácia na validação de todos os modelos treinados.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Comparação entre as duas melhores CNNs e a MLP.}
+\label{tab:cnn_mlp}
+\begin{tabular}{lrcc}
+\toprule
+\textbf{Modelo} & \textbf{Parâmetros} & \textbf{Acurácia na validação} & \textbf{Acurácia no teste} \\
+\midrule
+CNN T7 & 904.138 & 74,96\% & 75,90\% \\
+CNN T5 & 356.810 & 74,28\% & 73,81\% \\
+MLP [512, 256] & 1.707.274 & 52,76\% & 52,63\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{parametros_acuracia.png}
+\caption{Número de parâmetros (escala logarítmica) e acurácia na validação de todos os modelos treinados.}
+\label{fig:parametros}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{A CNN é muito mais precisa com muito menos parâmetros.} A MLP acertou 52,6\% das imagens de teste, contra 75,9\% da T7 e 73,8\% da T5. A T7 tem cerca de metade dos parâmetros da MLP, e a T5, 4,8 vezes menos. Na Figura~\ref{fig:parametros}, a MLP fica isolada no canto inferior direito: é o modelo com mais parâmetros e o de pior acurácia. Até a rede mínima T1, com 41 mil parâmetros (41 vezes menos que a MLP), chegou a 63,1\% na validação, 10 pontos acima da MLP.
+    \item \textbf{Por que a MLP precisa de tantos parâmetros.} Ao achatar a imagem, cada neurônio da primeira camada oculta fica ligado a todos os 3.072 valores da imagem, e só essa camada tem 1,57 milhão de pesos. Além disso, um mesmo padrão, como a orelha de um gato, precisa ser aprendido separadamente para cada posição da imagem em que ele pode aparecer.
+    \item \textbf{Por que a CNN usa menos parâmetros e acerta mais.} Cada filtro olha apenas uma região pequena ($3 \times 3$) e usa os mesmos pesos em todas as posições da imagem. Assim, um padrão aprendido em um lugar é reconhecido em qualquer outro, com poucos pesos. O pooling reduz o tamanho dos mapas e torna a rede um pouco menos sensível a pequenos deslocamentos do objeto. Os blocos empilhados combinam padrões simples (bordas, cores) em padrões cada vez mais complexos.
+    \item \textbf{Curva de aprendizagem da MLP:} na Figura~\ref{fig:treino_validacao}, a MLP aprende devagar: a acurácia no treino chega a apenas 65\% na época 30, e a da validação fica em torno de 50--53\% desde a época 10. A diferença entre treino e validação também cresce, mas a rede para num nível de acurácia muito mais baixo que o das CNNs.
+\end{itemize}
+
+\section{Conclusões}
+
+\begin{itemize}
+    \item \textbf{O número de blocos convolucionais foi o fator mais importante.} Passar de 1 para 3 blocos aumentou a acurácia na validação de 64,8\% para 73,6\%, com poucos parâmetros a mais. Camadas densas ocultas e os parâmetros da convolução (tamanho do kernel, tipo de pooling e \textit{padding}) mudaram o resultado em no máximo 1,7 ponto.
+    \item \textbf{Os dois melhores modelos, T7 e T5, são parecidos.} A T7 é 2,1 pontos melhor no teste, mas tem 2,5 vezes mais parâmetros. As duas erram principalmente entre gato e cachorro, e a principal diferença entre elas é a tendência da T5 de classificar animais como gato.
+    \item \textbf{A CNN supera a MLP em acurácia e em número de parâmetros.} A MLP, com 1,7 milhão de parâmetros, acertou 52,6\% do teste, enquanto a T5, com 357 mil, acertou 73,8\%. Os campos receptivos locais e o compartilhamento de pesos permitem à CNN aproveitar a estrutura espacial da imagem, que a MLP perde ao achatá-la.
+    \item \textbf{Todas as CNNs com três blocos entraram em sobreajuste}, com a acurácia no treino chegando a 97--98\% e a da validação parando em 73--75\%. Manter os pesos da época de maior acurácia na validação foi suficiente para não usar os modelos sobreajustados.
+\end{itemize}
+
+\end{document}
