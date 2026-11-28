@@ -50,7 +50,7 @@
 
 A tarefa é de \textbf{classificação de imagens}: dada uma imagem, indicar a qual de 10 classes ela pertence. Foi usado o \textbf{CIFAR-10}, com 60.000 imagens \textbf{coloridas} de $32 \times 32$ pixels, 6.000 por classe: avião, automóvel, pássaro, gato, cervo, cachorro, sapo, cavalo, navio e caminhão (Figura~\ref{fig:exemplos}). Cada imagem tem 3 canais de cor (vermelho, verde e azul), ou seja, $3 \times 32 \times 32 = 3.072$ valores.
 
-O CIFAR-10 foi escolhido no lugar do MNIST porque, no MNIST, mesmo redes pequenas passam de 98\% de acurácia, e as diferenças entre topologias ficariam pequenas demais para serem comparadas. O CIFAR-10 é formado por fotos reais: o objeto aparece em posições, tamanhos e ângulos diferentes, sobre fundos variados, e há classes parecidas entre si (gato e cachorro, automóvel e caminhão).
+O CIFAR-10 é formado por fotos reais: o objeto aparece em posições, tamanhos e ângulos diferentes, sobre fundos variados, e há classes parecidas entre si (gato e cachorro, automóvel e caminhão).
 
 \begin{figure}[H]
 \centering
@@ -292,33 +292,35 @@ As duas erram & 1.651 \\
 
 \section{Comparação entre CNN e MLP}
 
-A Tabela~\ref{tab:cnn_mlp} compara as duas melhores CNNs com a MLP, e a Figura~\ref{fig:parametros} mostra o número de parâmetros e a acurácia na validação de todos os modelos treinados.
+A Tabela~\ref{tab:cnn_mlp} compara a MLP com todas as CNNs treinadas.
 
 \begin{table}[H]
 \centering
 \small
-\caption{Comparação entre as duas melhores CNNs e a MLP.}
+\caption{Número de parâmetros e acurácia de todas as redes treinadas. Em negrito, a MLP e as duas melhores CNNs. O teste foi usado apenas na avaliação final desses três modelos.}
 \label{tab:cnn_mlp}
 \begin{tabular}{lrcc}
 \toprule
 \textbf{Modelo} & \textbf{Parâmetros} & \textbf{Acurácia na validação} & \textbf{Acurácia no teste} \\
 \midrule
-CNN T7 & 904.138 & 74,96\% & 75,90\% \\
-CNN T5 & 356.810 & 74,28\% & 73,81\% \\
-MLP [512, 256] & 1.707.274 & 52,76\% & 52,63\% \\
+CNN T1 & 41.418 & 63,12\% & --- \\
+CNN T2 & 82.826 & 64,78\% & --- \\
+CNN T3 & 60.362 & 70,70\% & --- \\
+CNN T4 & 113.738 & 73,64\% & --- \\
+\textbf{CNN T5} & \textbf{356.810} & \textbf{74,28\%} & \textbf{73,81\%} \\
+CNN T6 & 364.426 & 73,50\% & --- \\
+\textbf{CNN T7} & \textbf{904.138} & \textbf{74,96\%} & \textbf{75,90\%} \\
+CNN T7 com kernel $5 \times 5$ & 1.562.570 & 73,40\% & --- \\
+CNN T7 com average pooling & 904.138 & 73,96\% & --- \\
+CNN T7 sem padding & 510.922 & 73,28\% & --- \\
+\midrule
+\textbf{MLP [512, 256]} & \textbf{1.707.274} & \textbf{52,76\%} & \textbf{52,63\%} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.85\textwidth]{parametros_acuracia.png}
-\caption{Número de parâmetros (escala logarítmica) e acurácia na validação de todos os modelos treinados.}
-\label{fig:parametros}
-\end{figure}
-
 \begin{itemize}
-    \item \textbf{A CNN é muito mais precisa com muito menos parâmetros.} A MLP acertou 52,6\% das imagens de teste, contra 75,9\% da T7 e 73,8\% da T5. A T7 tem cerca de metade dos parâmetros da MLP, e a T5, 4,8 vezes menos. Na Figura~\ref{fig:parametros}, a MLP fica isolada no canto inferior direito: é o modelo com mais parâmetros e o de pior acurácia. Até a rede mínima T1, com 41 mil parâmetros (41 vezes menos que a MLP), chegou a 63,1\% na validação, 10 pontos acima da MLP.
+    \item \textbf{A CNN é muito mais precisa com muito menos parâmetros.} A MLP acertou 52,6\% das imagens de teste, contra 75,9\% da T7 e 73,8\% da T5. A T7 tem cerca de metade dos parâmetros da MLP, e a T5, 4,8 vezes menos. Na Tabela~\ref{tab:cnn_mlp}, a MLP é o modelo com mais parâmetros e o de pior acurácia. Até a rede mínima T1, com 41 mil parâmetros (41 vezes menos que a MLP), chegou a 63,1\% na validação, 10 pontos acima da MLP.
     \item \textbf{Por que a MLP precisa de tantos parâmetros.} Ao achatar a imagem, cada neurônio da primeira camada oculta fica ligado a todos os 3.072 valores da imagem, e só essa camada tem 1,57 milhão de pesos. Além disso, um mesmo padrão, como a orelha de um gato, precisa ser aprendido separadamente para cada posição da imagem em que ele pode aparecer.
     \item \textbf{Por que a CNN usa menos parâmetros e acerta mais.} Cada filtro olha apenas uma região pequena ($3 \times 3$) e usa os mesmos pesos em todas as posições da imagem. Assim, um padrão aprendido em um lugar é reconhecido em qualquer outro, com poucos pesos. O pooling reduz o tamanho dos mapas e torna a rede um pouco menos sensível a pequenos deslocamentos do objeto. Os blocos empilhados combinam padrões simples (bordas, cores) em padrões cada vez mais complexos.
     \item \textbf{Curva de aprendizagem da MLP:} na Figura~\ref{fig:treino_validacao}, a MLP aprende devagar: a acurácia no treino chega a apenas 65\% na época 30, e a da validação fica em torno de 50--53\% desde a época 10. A diferença entre treino e validação também cresce, mas a rede para num nível de acurácia muito mais baixo que o das CNNs.

@@ -60,29 +60,6 @@ def figura_treino_validacao(historicos, nome_arquivo):
     salvar(figura, nome_arquivo)
 
 
-def figura_parametros_acuracia(linhas, nome_arquivo):
-    """Número de parâmetros (escala log) contra a acurácia na validação de cada modelo."""
-    cores = {"topologia": "tab:blue", "variação": "tab:green", "mlp": "tab:red"}
-    figura, eixo = plt.subplots(figsize=(10, 4.5))
-    for grupo, cor in cores.items():
-        do_grupo = [linha for linha in linhas if linha["grupo"] == grupo]
-        eixo.scatter([linha["parametros"] for linha in do_grupo],
-                     [linha["acuracia_validacao"] for linha in do_grupo], color=cor, s=40,
-                     label=grupo.capitalize() if grupo != "mlp" else "MLP")
-        # Rótulos das variações abaixo do ponto, para não cobrir os pontos vizinhos.
-        deslocamento = (5, -11) if grupo == "variação" else (5, 4)
-        for linha in do_grupo:
-            eixo.annotate(linha["modelo"], (linha["parametros"], linha["acuracia_validacao"]),
-                          textcoords="offset points", xytext=deslocamento, fontsize=8)
-    eixo.set_xscale("log")
-    eixo.margins(x=0.15)
-    eixo.set_xlabel("Número de parâmetros (escala log)")
-    eixo.set_ylabel("Acurácia na validação")
-    eixo.grid(alpha=0.3)
-    eixo.legend(loc="lower left")
-    salvar(figura, nome_arquivo)
-
-
 def figura_matrizes_confusao(matrizes, nome_arquivo):
     """Matrizes de confusão no teste lado a lado (linha = classe real, coluna = prevista)."""
     figura, eixos = plt.subplots(1, len(matrizes), figsize=(7.5 * len(matrizes), 6.5))

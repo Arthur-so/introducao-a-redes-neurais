@@ -86,7 +86,6 @@ def main():
                                      "validacao_variacoes.png")
     graficos.figura_treino_validacao({nome: historico[nome] for nome in top2 + ["MLP"]},
                                      "treino_validacao.png")
-    graficos.figura_parametros_acuracia(linhas, "parametros_acuracia.png")
     print(pd.DataFrame(linhas).to_string(index=False))
 
 
